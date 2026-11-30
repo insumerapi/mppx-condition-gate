@@ -4,6 +4,7 @@
 // machine.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Errors } from 'mppx'
 import { Mppx as ServerMppx, evm as sevm, Store, Expires } from 'mppx/server'
 import { Mppx as ClientMppx, evm as cevm } from 'mppx/client'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
@@ -189,3 +190,57 @@ test('mppx reports a free grant as payment.success, told apart by its receipt re
   assert.deepEqual(references, ['condition-gate:free:ATST-IT', '0xsettled'])
   assert.equal(r.counters.settles, 1)
 })
+
+// A proxy may deliver a paid request twice when the first answer is lost. The refusal has to say `invalid-challenge`: any other 402
+// reads as "pay the fresh Challenge", which would charge the wallet again.
+const REPLAY_TYPE = 'https://paymentauth.org/problems/invalid-challenge'
+// The mppx client stops on that type since 0.22.0, where a replay became an InvalidChallengeError.
+const clientStopsOnReplay =
+  typeof Errors.CredentialReplayedError === 'function' &&
+  new Errors.CredentialReplayedError() instanceof Errors.InvalidChallengeError
+
+for (const format of ['native', 'x402']) {
+  for (const kind of ['paid', 'free']) {
+    test(`REGRESSION: a repeated ${kind} ${format} credential is refused as invalid-challenge`, async () => {
+      const r = route()
+      const w = wallet()
+      if (kind === 'free') w.qualify()
+      const headers = await w[format]((await r.handle()).challenge)
+      assert.equal((await r.handle(headers)).status, 200)
+      const repeat = await r.handle(headers)
+      assert.equal(repeat.status, 402)
+      assert.equal((await repeat.challenge.json()).type, REPLAY_TYPE)
+      assert.equal(r.counters.settles, kind === 'paid' ? 1 : 0)
+    })
+  }
+}
+
+for (const format of ['native', 'x402']) {
+  test(`REGRESSION: a paid ${format} request delivered twice is settled once by the real client`, { skip: !clientStopsOnReplay && 'this mppx client has no replay stop' }, async () => {
+    const r = route()
+    const account = privateKeyToAccount(generatePrivateKey())
+    const paidHeader = format === 'native' ? 'authorization' : 'payment-signature'
+    let duplicate = true
+    let paidRequests = 0
+    const fetch = async (input, init) => {
+      const request = new Request(input, init)
+      const paid = request.headers.has(paidHeader)
+      let out = await r.handle(request.headers)
+      if (paid) paidRequests++
+      if (paid && duplicate) {
+        duplicate = false
+        out = await r.handle(request.headers) // the first answer was lost
+      }
+      if (out.status !== 402) return new Response('ok')
+      if (format === 'native') return out.challenge
+      const h = new Headers(out.challenge.headers)
+      h.delete('www-authenticate')
+      return new Response(await out.challenge.text(), { status: 402, headers: h })
+    }
+    const client = ClientMppx.create({ polyfill: false, fetch, methods: [cevm.charge({ account, currencies: [sevm.assets.base.USDC] })] })
+    const response = await client.fetch(URL_)
+    assert.equal(response.status, 402)
+    assert.equal(paidRequests, 1, 'the client signs one payment')
+    assert.equal(r.counters.settles, 1, 'the wallet is charged once')
+  })
+}

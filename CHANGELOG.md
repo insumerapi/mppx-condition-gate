@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.4 (2026-11-30)
+
+- A repeated credential is now refused with mppx's `InvalidChallengeError` (HTTP 402, problem type `invalid-challenge`) instead of `VerificationFailedError` (HTTP 402, `verification-failed`). mppx clients from 0.22.0 treat `invalid-challenge` after a sent credential as final; they read any other 402 as an invitation to pay the fresh challenge. So when a paid request was delivered twice, for example by a proxy retry after a lost answer, such a client could pay a second time. mppx 0.22.0 made its own `CredentialReplayedError` answer the same way. Clients older than 0.22.0 have no such stop, so upgrade the client too.
+- The same applies to a repeated free credential: a client on 0.22.0 or later now receives the 402 as the answer instead of signing again. A new request gets free access as before.
+- If your server matches refusals by class or problem type, update it: the status (402) and the reason are unchanged.
+- Runs the tests on mppx 0.22.2 and viem 2.58.8 (dev dependencies), with end-to-end tests of the double delivery through the real mppx client. The `mppx` peer range is unchanged.
+
 ## 3.2.3 (2026-11-09)
 
 - Each route now judges a cached attestation by its own `cacheTtlSeconds`. The cache is shared by every gated route in the process, and an entry used to carry the expiry of the route that wrote it, so a route with a short TTL (or `0`, meaning check every time) could still grant free access on a pass another route had cached for longer. Entries now record when the attestation was made, and a route uses one only while it is younger than that route's own TTL; a TTL of `0` never reads the cache. Found in an internal security review after GHSA-jxpm-8jpg-38xc; it affects only setups with two or more gated routes on the same conditions and different `cacheTtlSeconds`.

@@ -119,7 +119,7 @@ const gatedCharge = conditionGate(evmCharge, {
 })
 ```
 
-Refusals are mppx's own `VerificationFailedError`, returned as HTTP 402. mppx is a peer dependency; if your install ends up with two copies of it, a refusal surfaces as an internal error (HTTP 500) instead.
+Refusals are mppx's own `InvalidChallengeError`, returned as HTTP 402 with problem type `invalid-challenge`. mppx clients from 0.22.0 treat that as final and do not pay the fresh challenge, so a payment the gate has already recorded is not followed by a second one; older clients may still pay it. A caller whose answer was lost starts again with a new request. mppx is a peer dependency; if your install ends up with two copies of it, a refusal surfaces as an internal error (HTTP 500) instead.
 
 ## Condition types
 

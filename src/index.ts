@@ -836,8 +836,11 @@ export function conditionGate(
   const canGate =
     typeof provenPayer === 'function' && typeof originalValidate === 'function'
 
+  // Answered as `invalid-challenge`, the type mppx clients (0.22.0 and later) treat
+  // as final. Any other 402 invites the client to pay the fresh Challenge, and the
+  // credential being refused may already have been settled.
   const refuse = () =>
-    new Errors.VerificationFailedError({ reason: 'this credential has already been presented' })
+    new Errors.InvalidChallengeError({ reason: 'this credential has already been presented' })
 
   /** Attestation result for a payer, from the cache or a fresh call. Throws on API error. */
   async function evaluate(payer: { address: string; type: WalletType }) {
