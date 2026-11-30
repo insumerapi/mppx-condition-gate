@@ -2,10 +2,9 @@
 
 ## 3.2.4 (2026-11-30)
 
-- A repeated credential is now refused with mppx's `InvalidChallengeError` (HTTP 402, problem type `invalid-challenge`) instead of `VerificationFailedError` (HTTP 402, `verification-failed`). mppx clients from 0.22.0 treat `invalid-challenge` after a sent credential as final; they read any other 402 as an invitation to pay the fresh challenge. So when a paid request was delivered twice, for example by a proxy retry after a lost answer, such a client could pay a second time. mppx 0.22.0 made its own `CredentialReplayedError` answer the same way. Clients older than 0.22.0 have no such stop, so upgrade the client too.
-- The same applies to a repeated free credential: a client on 0.22.0 or later now receives the 402 as the answer instead of signing again. A new request gets free access as before.
-- If your server matches refusals by class or problem type, update it: the status (402) and the reason are unchanged.
-- Runs the tests on mppx 0.22.2 and viem 2.58.8 (dev dependencies), with end-to-end tests of the double delivery through the real mppx client. The `mppx` peer range is unchanged.
+- Enhances the answer to a repeated payment authorization: it is refused with mppx's `InvalidChallengeError` (HTTP 402, problem type `invalid-challenge`), the answer mppx clients from 0.22.0 treat as final. Such a client does not pay the fresh challenge; a new request starts over as usual. Use an mppx client on 0.22.0 or later.
+- Upgrading: a server that matches refusals by error class or problem type should match `InvalidChallengeError` or `invalid-challenge`. The status is 402 and the reason text is the same.
+- Runs the tests on mppx 0.22.2 and viem 2.58.8 (dev dependencies), with end-to-end tests through the real mppx client for native and x402 payments. The `mppx` peer range is unchanged.
 
 ## 3.2.3 (2026-11-09)
 
