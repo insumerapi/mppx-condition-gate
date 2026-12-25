@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.5 (unreleased)
+
+- `conditionGate` accepts a list of methods and returns a list with each one gated. mppx's Tempo factories return a list, with one or more entries per currency; passed to the gate directly, it registered no usable payment method, and from mppx 0.24.0 `Mppx.create` throws on it.
+- README: the payment event example uses `mppx.on('payment.success', handler)`, since mppx 0.24.0 removed `onPaymentSuccess`. It also says plainly that a Tempo route with a price never grants free access, and that an x402 facilitator which checks balances requires a qualifying wallet to hold the price, and that Stripe's Base rail should not be gated.
+- Runs the tests on mppx 0.24.2 (dev dependency), with an end-to-end test for a Tempo proof. The `mppx` peer range is unchanged.
+
 ## 3.2.4 (2026-11-30)
 
 - Enhances the answer to a repeated payment authorization: it is refused with mppx's `InvalidChallengeError` (HTTP 402, problem type `invalid-challenge`), the answer mppx clients from 0.22.0 treat as final. Such a client does not pay the fresh challenge; a new request starts over as usual. Use an mppx client on 0.22.0 or later.

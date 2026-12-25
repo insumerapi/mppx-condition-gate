@@ -62,14 +62,17 @@ const mppx = Mppx.create({ methods: [gatedCharge], secretKey: process.env.MPP_SE
 
 Works with any framework (Hono, Express, Elysia, Next.js). The adapter wraps `Method.Server`, so no middleware changes needed.
 
+`conditionGate` takes one method or a list. mppx's Tempo factories (`tempo.charge()` and the others) return a list, with one or more entries per currency (before 0.12.0, `tempo.charge()` returned a single method); pass it as it is and you get a list back with every method gated. Before you gate Tempo, read what it can grant in the next section.
+
 ### Which credentials can get free access
 
-Free access needs a method that exposes mppx's `validate` hook, a resolver that returns the payer that method proved, and a credential the gate can identify. mppx added `validate` in 0.8.14 for the Tempo charge and in 0.9.3 for the EVM charge; on older versions every request pays. In mppx 0.9.3:
+Free access needs a method that exposes mppx's `validate` hook, a resolver that returns the payer that method proved, and a credential the gate can identify. mppx added `validate` in 0.8.14 for the Tempo charge and in 0.9.3 for the EVM charge; on older versions every request pays. By credential type:
 
-- **EVM charge**, native and x402: EIP-3009 authorizations. The payer is the recovered signer, `details.payer`.
-- **Tempo charge, proof credentials**: the payer is `details.sender`, checked against a signature over the challenge. Tempo accepts proofs only on zero-amount challenges.
+- **EVM charge**, native and x402: EIP-3009 authorizations. The payer is the recovered signer, `details.payer`. With an x402 `facilitator`, mppx's `validate` also asks the facilitator to verify the payment, and a credential it rejects gets no free access. A facilitator that checks balances therefore requires a qualifying wallet to hold the price, even though nothing is charged. A route with its own `settle` function has no such check.
+- **Tempo charge, proof credentials**: the payer is `details.sender`, checked against a signature over the challenge. Tempo accepts proofs only on zero-amount challenges, so on a Tempo route with a price every request pays, whether or not the wallet qualifies. To let qualifying wallets skip a price, gate the EVM charge.
 - **Tempo hash and transaction credentials** are payments in their own right, a transfer already on chain or one waiting to be sent. They take the paid path, where the Tempo method's own replay protection applies.
-- **Stripe** exposes no `validate` hook, so it is never gated.
+- **Tempo sessions and subscriptions** always pay.
+- **Stripe's card charge** (`stripe.charge`) exposes no `validate` hook, so it is never gated. Stripe's Base rail is an EVM charge: do not gate it, because mppx's Stripe integration would report free grants to Stripe as payments.
 
 ## Single-use credentials
 
@@ -107,7 +110,7 @@ The default store is not a defense against someone determined to deny free acces
 - `Store.redis`, `Store.upstash` or `Store.cloudflare`, built from a client that exposes an atomic `update`. Confirm that your backend expires keys.
 - Any store with an atomic `tryClaim`.
 
-mppx's `Store.memory()` never removes expired entries, so use it only in tests. A store that is not atomic lets concurrent presentations through. Give the store `delete` (or `update`) so a failed payment can be released.
+mppx's `Store.memory()` lives in one process, and older mppx versions never remove its expired entries, so use it only in tests. A store that is not atomic lets concurrent presentations through. Give the store `delete` (or `update`) so a failed payment can be released.
 
 ```ts
 import { Store } from 'mppx/server'
@@ -278,10 +281,10 @@ if (receipt.reference.startsWith('condition-gate:free:')) {
 }
 ```
 
-The same check applies on the server. mppx reports a free grant through its `payment.success` event (`onPaymentSuccess`), because the gate returns a successful receipt. If you count revenue or log payments from that event, read `receipt.reference` first: a reference starting with `condition-gate:free:` means access was granted and no money moved.
+The same check applies on the server. mppx reports a free grant through its `payment.success` event, because the gate returns a successful receipt. If you count revenue or log payments from that event, read `receipt.reference` first: a reference starting with `condition-gate:free:` means access was granted and no money moved.
 
 ```ts
-mppx.onPaymentSuccess(({ receipt }) => {
+mppx.on('payment.success', ({ receipt }) => {
   if (receipt.reference.startsWith('condition-gate:free:')) return // free access, nothing settled
   recordPayment(receipt)
 })

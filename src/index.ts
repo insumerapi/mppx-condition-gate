@@ -741,6 +741,8 @@ export function normalizeProvenPayer(
 
 /**
  * Wraps an mppx Method.Server with condition-based access using signed attestations.
+ * Takes one method, or the list of methods that mppx's Tempo factories return, and
+ * gives back the same shape with every method gated.
  *
  * Free access requires a PROVEN payer. The gate calls the method's non-mutating
  * `validate` hook, hands the resulting method-specific `details` to your
@@ -794,10 +796,20 @@ export function normalizeProvenPayer(
  * const mppx = Mppx.create({ methods: [gated] })
  * ```
  */
-export function conditionGate(
-  server: Method.AnyServer,
+export function conditionGate<const server extends Method.AnyServer | readonly Method.AnyServer[]>(
+  server: server,
   options: ConditionGateOptions,
-): Method.AnyServer {
+): server extends readonly unknown[] ? readonly Method.AnyServer[] : Method.AnyServer
+export function conditionGate(
+  server: Method.AnyServer | readonly Method.AnyServer[],
+  options: ConditionGateOptions,
+): Method.AnyServer | readonly Method.AnyServer[] {
+  // mppx's Tempo factories return a list, with an entry for each accepted currency.
+  if (Array.isArray(server)) return server.map((method) => gateMethod(method, options))
+  return gateMethod(server as Method.AnyServer, options)
+}
+
+function gateMethod(server: Method.AnyServer, options: ConditionGateOptions): Method.AnyServer {
   const { conditions, matchMode = 'any', cacheTtlSeconds = 300, provenPayer } = options
   const lifetimeSeconds = options.maxCredentialLifetimeSeconds ?? DEFAULT_MAX_CREDENTIAL_LIFETIME_SECONDS
   if (typeof lifetimeSeconds !== 'number' || !Number.isFinite(lifetimeSeconds) || lifetimeSeconds < 0) {
@@ -820,7 +832,7 @@ export function conditionGate(
   const recorder = replayStore ? storeRecorder(replayStore) : defaultRecorder
 
   const anyServer = server as unknown as {
-    verify: (params: any) => Promise<any>
+    verify?: (params: any) => Promise<any>
     broadcast?: (params: any) => Promise<any>
     validate?: (params: any) => Promise<any>
   }
@@ -1000,7 +1012,10 @@ export function conditionGate(
     wrapped.broadcast = async (params: any) => gated(originalBroadcast, params)
   }
 
-  wrapped.verify = async (params: any) => gated(originalVerify, params)
+  // mppx 0.24 removed the combined `verify` hook, so a method may have only `broadcast`.
+  if (typeof originalVerify === 'function') {
+    wrapped.verify = async (params: any) => gated(originalVerify, params)
+  }
 
   return wrapped as unknown as Method.AnyServer
 }

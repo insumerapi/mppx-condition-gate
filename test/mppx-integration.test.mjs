@@ -5,8 +5,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Errors } from 'mppx'
-import { Mppx as ServerMppx, evm as sevm, Store, Expires } from 'mppx/server'
-import { Mppx as ClientMppx, evm as cevm } from 'mppx/client'
+import { Mppx as ServerMppx, evm as sevm, tempo as stempo, Store, Expires } from 'mppx/server'
+import { Mppx as ClientMppx, evm as cevm, tempo as ctempo } from 'mppx/client'
+import { createClient, custom } from 'viem'
+import { tempo as tempoChain } from 'viem/chains'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { conditionGate, clearConditionGateCache } from '../dist/index.js'
 
@@ -178,7 +180,7 @@ test('a native route whose challenges outlive the lifetime cap pays instead', as
 test('mppx reports a free grant as payment.success, told apart by its receipt reference', async () => {
   const r = route()
   const references = []
-  r.mppx.onPaymentSuccess(({ receipt }) => { references.push(receipt.reference) })
+  r.mppx.on('payment.success', ({ receipt }) => { references.push(receipt.reference) })
 
   const free = wallet()
   free.qualify()
@@ -244,3 +246,75 @@ for (const format of ['native', 'x402']) {
     assert.equal(r.counters.settles, 1, 'the wallet is charged once')
   })
 }
+
+// mppx's Tempo factories return a list of methods, with an entry for each currency. Older versions returned a single method.
+const tempoReturnsList = Array.isArray(stempo.charge({ recipient: RECIPIENT, store: Store.memory() }))
+const TEMPO_USD = '0x20c0000000000000000000000000000000000000'
+const TEMPO_USD_2 = '0x20c0000000000000000000000000000000000001'
+// Answers the one chain read a proof needs: zero, meaning a plain key with no account configuration.
+const tempoClient = createClient({
+  chain: tempoChain,
+  transport: custom({
+    request: async ({ method }) => {
+      if (method === 'eth_call') return '0x' + '00'.repeat(32)
+      if (method === 'eth_chainId') return '0x' + tempoChain.id.toString(16)
+      throw new Error(`unexpected RPC call: ${method}`)
+    },
+  }),
+})
+
+function tempoRoute(options = {}) {
+  const methods = conditionGate(
+    stempo.charge({ currencies: [TEMPO_USD, TEMPO_USD_2], recipient: RECIPIENT, store: Store.memory(), getClient: () => tempoClient }),
+    { apiKey: 'k', conditions: CONDITIONS, provenPayer: (d) => d?.sender ?? null, cacheTtlSeconds: 0, ...options },
+  )
+  const mppx = ServerMppx.create({ methods: [methods], secretKey: SECRET_A })
+  return { methods, mppx }
+}
+
+test('a list of Tempo methods is gated method by method and mppx accepts it', { skip: !tempoReturnsList && 'this mppx returns a single Tempo method' }, () => {
+  const { methods, mppx } = tempoRoute()
+  assert.ok(Array.isArray(methods))
+  assert.equal(methods.length, 2)
+  for (const m of methods) assert.deepEqual([m.name, m.intent], ['tempo', 'charge'])
+  assert.equal(typeof mppx.tempo.charge, 'function')
+  assert.equal(mppx['undefined/undefined'], undefined)
+})
+
+function tempoWallet() {
+  const account = privateKeyToAccount(generatePrivateKey())
+  const client = ClientMppx.create({ polyfill: false, methods: [ctempo.charge({ account, getClient: () => tempoClient })] })
+  return {
+    qualify() { qualifying.add(account.address.toLowerCase()) },
+    async pay(challenge) { return new Request(URL_, { headers: { Authorization: await client.createCredential(challenge) } }) },
+  }
+}
+
+for (const index of [0, 1]) {
+  test(`a gated Tempo list grants a qualifying proof on currency ${index + 1}`, { skip: !tempoReturnsList && 'this mppx returns a single Tempo method' }, async () => {
+    // One offer at a time, so the client cannot pick the other one.
+    const { methods } = tempoRoute()
+    const mppx = ServerMppx.create({ methods: [methods[index]], secretKey: SECRET_A })
+    const references = []
+    mppx.on('payment.success', ({ receipt }) => { references.push(receipt.reference) })
+    const handler = mppx.tempo.charge({ amount: '0' })
+    const w = tempoWallet()
+    w.qualify()
+    const first = await handler(new Request(URL_))
+    assert.equal(first.status, 402)
+    assert.equal((await handler(await w.pay(first.challenge))).status, 200)
+    assert.deepEqual(references, ['condition-gate:free:ATST-IT'])
+  })
+}
+
+test('every method of a combined Tempo list is wrapped', { skip: typeof stempo.common !== 'function' && 'this mppx has no tempo.common' }, () => {
+  const methods = [stempo.common({ currencies: [TEMPO_USD, TEMPO_USD_2], recipient: RECIPIENT, store: Store.memory(), getClient: () => tempoClient })].flat()
+  const gated = conditionGate(methods, { apiKey: 'k', conditions: CONDITIONS, provenPayer: () => null })
+  assert.equal(gated.length, methods.length)
+  gated.forEach((m, i) => {
+    assert.equal(m.intent, methods[i].intent)
+    const hook = typeof methods[i].broadcast === 'function' ? 'broadcast' : 'verify'
+    assert.notEqual(m[hook], methods[i][hook], `${m.intent} ${i} is gated`)
+  })
+  assert.ok(ServerMppx.create({ methods: [gated], secretKey: SECRET_A }))
+})
