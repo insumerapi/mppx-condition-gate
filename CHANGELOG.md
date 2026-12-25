@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.5 (unreleased)
+## 3.2.5 (2026-12-25)
 
 - `conditionGate` accepts a list of methods and returns a list with each one gated. mppx's Tempo factories return a list, with one or more entries per currency; passed to the gate directly, it registered no usable payment method, and from mppx 0.24.0 `Mppx.create` throws on it.
 - README: the payment event example uses `mppx.on('payment.success', handler)`, since mppx 0.24.0 removed `onPaymentSuccess`. It also says plainly that a Tempo route with a price never grants free access, and that an x402 facilitator which checks balances requires a qualifying wallet to hold the price, and that Stripe's Base rail should not be gated.
