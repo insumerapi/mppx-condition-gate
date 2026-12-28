@@ -107,7 +107,7 @@ export type RatioToSupplyCondition = {
 /** Account code check: the code state of the wallet address itself at the anchored block. EVM chains only. */
 export type AccountCodeCondition = {
   type: 'account_code'
-  /** EVM chain ID (any of the 31 EVM chains). A non-EVM chainId is rejected with a 400. */
+  /** EVM chain ID (any of the 30 EVM chains). A non-EVM chainId is rejected with a 400. */
   chainId: number
   /**
    * The code state the wallet address itself must be in at the anchored block. Required.
@@ -766,8 +766,8 @@ export function normalizeProvenPayer(
  * every gated route in the process; pass a shared `replayStore` for production
  * traffic or when the route runs on more than one instance.
  *
- * Conditions are evaluated across the 34 chains this adapter reaches (31 EVM +
- * Solana + XRPL + Bitcoin; the engine itself covers 37). Seven condition types
+ * Conditions are evaluated across the 33 chains this adapter reaches (30 EVM +
+ * Solana + XRPL + Bitcoin; the engine itself covers 36). Seven condition types
  * are typed here: token_balance, nft_ownership, eas_attestation, farcaster_id,
  * ratio_to_amount, ratio_to_supply, and account_code (the code state of the
  * wallet address itself: a plain key, an EIP-7702 delegation, or contract

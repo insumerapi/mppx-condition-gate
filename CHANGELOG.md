@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.6 (2026-12-28)
+
+- InsumerAPI has retired Scroll (534352), which becomes a private network on January 6, 2027. A condition that names it is refused with a 400. Counts move to 36 chains, 30 of them EVM; this adapter reaches 33, and NFT ownership evaluates on 32. Documentation and type comments only: no code changes.
+
 ## 3.2.5 (2026-12-25)
 
 - Adds support for method lists. `conditionGate` takes one method or a list, such as the list mppx's Tempo factories return. Either way, put the result inside the `methods` array: `Mppx.create({ methods: [gated], ... })`.

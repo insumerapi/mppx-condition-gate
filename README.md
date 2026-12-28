@@ -262,7 +262,7 @@ Either way, set `INSUMER_API_KEY` as an environment variable in your runtime.
 
 ## Supported chains
 
-31 EVM chains (Ethereum, Base, Polygon, Arbitrum, Optimism, BNB, Avalanche, Robinhood Chain, and 23 more) + Solana + XRPL + Bitcoin: the 34 chains this adapter's wallet handling reaches. The engine itself covers 37 (adding Tron, Stellar, and Sui via InsumerAPI directly). NFT ownership evaluates on the 31 EVM chains, Solana and XRPL. EAS conditions evaluate on five chains: Ethereum, Optimism, Polygon, Base and Arbitrum. Farcaster always on Optimism.
+30 EVM chains (Ethereum, Base, Polygon, Arbitrum, Optimism, BNB, Avalanche, Robinhood Chain, and 22 more) + Solana + XRPL + Bitcoin: the 33 chains this adapter's wallet handling reaches. The engine itself covers 36 (adding Tron, Stellar, and Sui via InsumerAPI directly). NFT ownership evaluates on the 30 EVM chains, Solana and XRPL. EAS conditions evaluate on five chains: Ethereum, Optimism, Polygon, Base and Arbitrum. Farcaster always on Optimism.
 
 [Full chain list](https://insumermodel.com/developers/api-reference/)
 
